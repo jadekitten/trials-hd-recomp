@@ -1,0 +1,4 @@
+# bctr address, case count (manual bounds for switches without a straight-line guard)
+# 0x8242CB54: shares index r29 and its 16-case bound with the switch at 0x8242C848;
+#             the 16 u16 entries end exactly where that switch's byte table begins.
+8242CB54 16
