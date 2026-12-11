@@ -7,7 +7,7 @@ $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
 if (-not $Out) { $Out = Join-Path $root "dist\trials-recomp-src.zip" }
 $include = @(
-    "CMakeLists.txt", "regen.sh", "README.md", "SETUP.md", "PLAN.md",
+    "CMakeLists.txt", "regen.sh", "README.md", "SETUP.md", "PLAN.md", "LICENSE",
     "config\Trials.toml.in", "config\switch_hints.txt", "config\leaf_functions.txt",
     "runtime", "tools", "tests\insn\gen_tests.py", "tests\insn\runner.cpp", "tests\insn\run.bat"
 )

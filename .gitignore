@@ -7,6 +7,7 @@
 !/README.md
 !/SETUP.md
 !/PLAN.md
+!/LICENSE
 !/config/
 /config/*
 !/config/Trials.toml.in

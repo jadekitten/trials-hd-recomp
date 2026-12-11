@@ -15,13 +15,20 @@ not share `Trials.exe`, the `ppc/` folder or the game files.
   optional: `5841095A/00000002/<package file>`.
 - Visual Studio 2022 with "Desktop development with C++", and the
   **C++ Clang tools for Windows** component (clang-cl).
-- CMake 3.20+ and Ninja (both come with Visual Studio), Git, Git for Windows
-  (for Git Bash) and Python 3.
-- FFmpeg 8.x, LGPL shared build for win64 (for the game's XMA audio), e.g.
-  `ffmpeg-n8.1-latest-win64-lgpl-shared-8.1` from the BtbN FFmpeg-Builds
-  releases on GitHub. Unpack it to
-  `thirdparty/ffmpeg/ffmpeg-n8.1-latest-win64-lgpl-shared-8.1`, or pass
-  `-DFFMPEG_DIR=<folder>` to CMake.
+- CMake 3.20+ and Ninja (both come with Visual Studio), Git for Windows
+  (Git and Git Bash) and Python 3.
+- FFmpeg 8.x, LGPL shared build for win64 (for the game's XMA audio):
+  `ffmpeg-n8.1-latest-win64-lgpl-shared-8.1.zip` from the
+  [FFmpeg-Builds releases](https://github.com/BtbN/FFmpeg-Builds/releases/tag/latest)
+  (about 80 MB). Unzip it into `thirdparty/ffmpeg/`, so that
+  `thirdparty/ffmpeg/ffmpeg-n8.1-latest-win64-lgpl-shared-8.1/bin` holds the
+  DLLs, or pass `-DFFMPEG_DIR=<folder>` to CMake. In Git Bash, from this folder:
+
+  ```
+  mkdir -p thirdparty/ffmpeg && cd thirdparty/ffmpeg
+  curl -LO https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-n8.1-latest-win64-lgpl-shared-8.1.zip
+  unzip -q ffmpeg-n8.1-latest-win64-lgpl-shared-8.1.zip && cd ../..
+  ```
 
 ## 1. Get the recompiler
 
@@ -45,7 +52,7 @@ the instruction-test mode.
 python -I tools/stfs_extract.py "<path>/5841095A/000D0000/<package file>" game
 ```
 
-`game/` now holds `default.xex`, `data/*.pak` and `Music.xwb`.
+`game/` now holds `default.xex`, `data/*.pak` and `data/XACT/Music.xwb`.
 
 ## 3. Build
 

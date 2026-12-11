@@ -681,7 +681,11 @@ Progress (2026-12-09):
    - Tracks: RT alone is the throttle (a ride on RT only finishes at the
      same frame, 1173, as RT + stick up); LT brakes and left stick X leans
      (a one-second press of either changes the run); Start opens the pause
-     menu.
+     menu (the game reads it as a keystroke, not from the state).
+   - The ride script's sticks and triggers go only to XamInputGetState; its
+     buttons also make keystrokes. (Sending everything to the keystrokes
+     too turned a held throttle into menu input, so the menu script picked
+     the wrong track.)
    - Menus: d-pad and left stick move the selection in both directions, A
      selects, B goes back, Start selects, Back goes back; X and Y raise
      their keystrokes but do nothing on these screens; LB, RB, LT and RT
@@ -894,8 +898,13 @@ instruction tests pass (181/181); `build\Trials.exe` with no arguments finds
 `game\` one level up, creates settings.ini and runs. The headless scripted
 ride finished at rider frame 1173, the same as the main tree (on the second
 launch: on the very first launch of a new profile the fixed-time menu
-script lands elsewhere). Not exercised: cloning from GitHub and
-downloading FFmpeg.
+script lands elsewhere). Repeated online the same day from the repository's
+files: XenonRecomp and its submodules cloned from GitHub (same commits as the
+local copy), FFmpeg downloaded with SETUP.md's `curl` line (the BtbN link now
+redirects to the FFmpeg-Builds organisation and still works); same results:
+identical `ppc/`, clean build, 181/181 tests, FFmpeg n8.1.4 decoding XMA, ride
+finished at frame 1173 (on the profile's third launch). SETUP.md now gives the
+exact FFmpeg download commands and the right path of `Music.xwb`.
 
 ## Risks
 

@@ -1,45 +1,66 @@
-# Trials HD static recompilation
+# Trials HD for Windows (static recompilation)
 
-To build and play it from your own copy of the game, see **[SETUP.md](SETUP.md)**.
+An unofficial native Windows port of the Xbox Live Arcade game **Trials HD**
+(title ID `5841095A`). The game's Xbox 360 PowerPC code is translated into C++
+with [XenonRecomp](https://github.com/hedge-dev/XenonRecomp) and runs against
+a Windows runtime written for it (`runtime/`): Direct3D 12 rendering with
+shaders translated from Xenos microcode, WASAPI audio, XInput and keyboard
+input.
 
-Static recompilation of the Xbox Live Arcade game **Trials HD** (title ID
-`5841095A`) from Xbox 360 PowerPC code into C++ for Windows, using
-[XenonRecomp](https://github.com/hedge-dev/XenonRecomp).
+**To build and play it from your own copy of the game, see
+[SETUP.md](SETUP.md).**
+
+> **Legal notice.** This is a fan project. It is not affiliated with or
+> endorsed by RedLynx, Ubisoft or Microsoft. Trials HD and its trademarks
+> belong to their owners. This repository contains no game code, data or
+> assets: you need your own legally obtained copy of the game, and the build
+> translates it on your machine. Do not share the generated code (`ppc/`), the
+> `Trials.exe` you build or the game files. The project's own source is under
+> the [MIT license](LICENSE).
 
 ## Status
 
-| Milestone | State |
-|---|---|
-| Unpack the STFS package (`default.xex` + data) | done |
-| Decrypt/decompress the XEX, map its sections | done |
-| Find the register save/restore helpers | done (8/8, unique matches) |
-| Resolve jump tables | done: 162 switch tables, 0 recompiler errors |
-| Translate every instruction | done: 0 unsupported instructions |
-| Generated C++ compiles (`TrialsRecompLib`) | done: 0 errors, 39 MB static library |
-| Runtime: kernel, XAM, memory, files, threads, sync | done: all 188 imports implemented |
-| `Trials.exe` boots into the game's frame loop | done: no crashes |
-| GPU: PM4 command processor (fences, waits, interrupts) | done for control packets: steady 60 swaps/s headless, 0 misparsed packets, 0 wait timeouts; state/draw packets are counted, not executed |
-| **Rendering (Xenos commands/shaders -> D3D12)** | **in progress: menus and the first skill game render correctly and are playable to the finish** |
-| Audio output (XMA decoding) | done: WASAPI output, XMA decoded with FFmpeg (needs its DLLs beside Trials.exe) |
-| Window / present (D3D12) | done: every swap is presented at 60 fps |
-| Input | XInput pad merged with the keyboard; menus navigate |
+Playable at 60 fps. Not every track has been ridden yet: see the gaps below.
 
-`Trials.exe` runs the recompiled game against a Windows runtime (`runtime/`)
-that implements the 188 Xbox 360 system functions it imports
-(`work/imports.txt`). It boots through D3D and audio setup, loads data from
-`game/data/*.pak`, and reaches the main loop, where it presents a steady 60 frames per second locked
-to the emulated vblank, in a D3D12 window. The GPU command processor executes
-the control packets (fences, waits, interrupts, memory writes, scratch
-registers), and the renderer (`runtime/renderer.cpp`) executes the draws
-with D3D12, using shaders translated from Xenos microcode to HLSL. The menus
-render correctly and can be navigated, and the first skill game renders
-(deferred lighting, shadows, bloom) and can be played to the finish (see
-`PLAN.md`, Phase 3, for what is still missing).
+**Works**
+- Menus, the beginner and medium tracks and skill games tried so far
+- The Big Pack and Big Thrills DLC: every DLC track loads and rides
+- Graphics: deferred lighting, shadows, auto exposure, fog, depth of field,
+  glow, particles
+- Sound effects, XMA audio (via FFmpeg) and music
+- Achievements (pop-up, list, kept on disk), saved progress and settings
+- Keyboard (rebindable) and XInput controllers
+- Window and borderless fullscreen, settings file, crash reports
 
-## Layout
+**Known gaps**
+- Not yet checked track by track: the remaining base tracks and the
+  tournaments.
+- The track editor and saving custom tracks are untested.
+- Leaderboards and other online features are offline.
+- Distant haze on some tracks is a little weaker than on the console; no
+  gamma ramp; non-16:9 screens get a stretched picture.
+- Tested with scripted controller input only: a physical controller and
+  rumble have not been tried.
+- Needs a CPU with AVX2 and a Direct3D 12 GPU.
+
+`PLAN.md` is the full development log, with what was fixed and how it was
+checked.
+
+## Reporting problems
+
+Open an issue with your Windows version, CPU and GPU, what you did, and the
+files `userdata\trials.log` and (after a crash) `userdata\crash_<date>_<time>.txt`.
+Please don't attach game files or anything from `ppc/`.
+
+## Developer notes
+
+The rest of this file describes the project's layout, debugging options and
+what was specific to this game.
+
+### Layout
 
 ```
-game/                 unpacked package (default.xex, data/*.pak, Music.xwb) - not redistributable
+game/                 unpacked package (default.xex, data/*.pak, data/XACT/Music.xwb) - not redistributable
 config/Trials.toml.in recompiler config template (regen.sh fills in 'functions')
 config/Trials.toml    generated config
 config/Trials_switch_tables.toml   generated jump tables
@@ -61,7 +82,7 @@ XenonRecomp/          upstream clone, with tools/recomp_patches applied
 work/                 logs and intermediate dumps
 ```
 
-## Running
+### Running
 
 ```
 build\Trials.exe [game folder]
@@ -131,9 +152,9 @@ dword of the command buffer pool and prints them when a packet is misparsed;
 `TRIALS_WATCH=ptr` reports, with a backtrace, any thread that moves the D3D
 device's command write pointer backwards.
 
-## Rebuilding
+### Rebuilding
 
-Requires Visual Studio 2022 (C++ workload), LLVM/Clang (`clang-cl`), Python,
+See SETUP.md for the full steps. Requires Visual Studio 2022 (C++ workload), LLVM/Clang (`clang-cl`), Python,
 Git Bash. Build the tools with clang-cl via CMake + Ninja (a Visual Studio
 x64 developer prompt with `C:\Program Files\LLVM\bin` on `PATH`):
 
@@ -158,7 +179,7 @@ To start from the original package:
 python -I tools/stfs_extract.py ../5841095A/000D0000/<package file> game
 ```
 
-## Notes on what was game-specific
+### Notes on what was game-specific
 
 - **Jump tables.** XenonAnalyse found none: this compiler interleaves `nop`s
   and reorders `rlwinm`/`addi` inside switch sequences. `tools/switchscan`
@@ -193,7 +214,7 @@ python -I tools/stfs_extract.py ../5841095A/000D0000/<package file> game
 - **More instructions.** `vcmpbfp(128)`, `blrl`, and the FLOAT16_2 forms of
   `vpkd3d128`/`vupkd3d128` were missing (they compiled to traps).
 
-## Notes on the runtime
+### Notes on the runtime
 
 - **Physical memory.** The 0xA0000000 (64 KiB pages), 0xC0000000 (16 MiB) and
   0xE0000000 (4 KiB) views are one pagefile section mapped three times, so they

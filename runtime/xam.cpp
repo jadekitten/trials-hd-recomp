@@ -305,7 +305,7 @@ static bool PadLog() { static const bool on = getenv("TRIALS_PAD_LOG") != nullpt
 static bool GetPadRaw(uint32_t user, XINPUT_STATE& s);
 bool RideScriptPad(uint8_t& rightTrigger, uint8_t& leftTrigger, int16_t& lx, int16_t& ly, uint16_t& buttons);   // sound_debug.cpp
 
-// Controller state as the title sees it: GetPadRaw plus the TRIALS_RIDE script on controller 0.
+// Controller state for XamInputGetState: GetPadRaw plus the TRIALS_RIDE script on controller 0.
 static bool GetPad(uint32_t user, XINPUT_STATE& s)
 {
     if (!GetPadRaw(user, s)) return false;
@@ -320,6 +320,18 @@ static bool GetPad(uint32_t user, XINPUT_STATE& s)
         if (ly) s.Gamepad.sThumbLY = ly;
         s.Gamepad.wButtons |= buttons;
     }
+    return true;
+}
+
+// Controller state for menu keystrokes: GetPadRaw plus only the buttons of the TRIALS_RIDE
+// script (its held throttle and lean would otherwise navigate the menus).
+static bool GetPadKeys(uint32_t user, XINPUT_STATE& s)
+{
+    if (!GetPadRaw(user, s)) return false;
+    uint8_t rt, lt;
+    int16_t lx, ly;
+    uint16_t buttons;
+    if (user == 0 && RideScriptPad(rt, lt, lx, ly, buttons)) s.Gamepad.wButtons |= buttons;
     return true;
 }
 
@@ -373,7 +385,7 @@ GUEST_EXPORT(XamInputGetCapabilities)
         LOG("XamInputGetCapabilities: first call for user %08X (flags %08X)\n", user, ARG(1));
     }
     XINPUT_STATE s;
-    if (!GetPad(user, s)) RETURN(ERROR_DEVICE_NOT_CONNECTED);
+    if (!GetPadRaw(user, s)) RETURN(ERROR_DEVICE_NOT_CONNECTED);
     memset(GuestPtr(caps), 0, 0x14);
     Store8(caps + 0, 1);          // XINPUT_DEVTYPE_GAMEPAD
     Store8(caps + 1, 1);          // XINPUT_DEVSUBTYPE_GAMEPAD
@@ -468,7 +480,7 @@ namespace
     bool NextKeystroke(uint32_t user, uint16_t& vk, uint16_t& flags)
     {
         XINPUT_STATE s;
-        if (!GetPad(user, s)) return false;
+        if (!GetPadKeys(user, s)) return false;
         auto now = std::chrono::steady_clock::now();
         auto& src = g_keystrokes[user];
         for (uint32_t i = 0; i < std::size(kPadKeys); i++)
@@ -508,7 +520,7 @@ GUEST_EXPORT(XamInputGetKeystrokeEx)
     {
         if (want != 0xFF && want != user) continue;
         XINPUT_STATE s;
-        if (!GetPad(user, s)) continue;
+        if (!GetPadKeys(user, s)) continue;
         any = true;
         uint16_t vk, flags;
         if (!NextKeystroke(user, vk, flags)) continue;
