@@ -6,6 +6,11 @@
 # run again after an update or a failure.
 #
 # Unattended use: Install.bat -Auto -Package <game package> -Dest <folder> [-ExitWhenDone]
+#
+# Missing build tools can be installed from the first page ("Install missing tools"): Visual
+# Studio Build Tools (with clang-cl and CMake), Git for Windows and Python come from their
+# official sources through winget, or the Visual Studio Installer adds missing components.
+# In a release zip, XenonRecomp (patched) and FFmpeg are already included.
 param(
     [string]$Package = "",
     [string]$Dest = "",
@@ -14,6 +19,8 @@ param(
     [switch]$NoShortcuts,       # with -Auto: no desktop or Start menu shortcuts
     [string]$ShortcutDir = "",  # testing: put shortcuts here instead of the desktop/Start menu
     [string]$SnapDir = "",      # testing: save a PNG of the window on every page change
+    [string]$PretendMissing = "", # testing: treat these tools as missing (vs,clang,cmake,git,python)
+    [switch]$ToolsDryRun,       # testing: "Install missing tools" logs its commands instead of running them
     [string]$XenonRecompUrl = "https://github.com/hedge-dev/XenonRecomp.git",
     [string]$FfmpegUrl = "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-n8.1-latest-win64-lgpl-shared-8.1.zip"
 )
@@ -90,11 +97,34 @@ function Get-FreeSpace([string]$path) {
 }
 
 $script:tools = @{}
+$script:fixes = @()     # tools the installer can install itself: Name, Exe, Args, Elevate
+$pretend = @("$PretendMissing".ToLower().Split(",", [StringSplitOptions]::RemoveEmptyEntries) | ForEach-Object { $_.Trim() })
+
+# Adds PATH entries that installers wrote to the registry since this window opened.
+function Update-PathFromRegistry {
+    $have = @($env:PATH.Split(";") | Where-Object { $_ } | ForEach-Object { $_.TrimEnd("\") })
+    foreach ($scope in "Machine", "User") {
+        $v = [Environment]::GetEnvironmentVariable("Path", $scope)
+        if (-not $v) { continue }
+        foreach ($e in $v.Split(";")) {
+            $x = [Environment]::ExpandEnvironmentVariables($e).TrimEnd("\")
+            if ($x -and ($have -notcontains $x)) { $env:PATH = "$env:PATH;$x"; $have += $x }
+        }
+    }
+}
+
+function New-WingetFix([string]$name, [string]$id, [string]$override) {
+    $a = "install --id $id -e --source winget --accept-package-agreements --accept-source-agreements --silent"
+    if ($override) { $a += " --override `"$override`"" }
+    [pscustomobject]@{ Name = $name; Exe = "winget.exe"; Args = $a; Elevate = $false }
+}
 
 # Each requirement: Name, State (ok / warn / bad), Detail, Url (where to get it).
 function Get-Requirements {
     $list = @()
     $t = @{}
+    $fixes = @()
+    $winget = [bool](Get-Command winget.exe -ErrorAction SilentlyContinue)
 
     $list += [pscustomobject]@{ Name = "64-bit Windows 10 or 11"
         State = $(if ([Environment]::Is64BitOperatingSystem) { "ok" } else { "bad" })
@@ -114,22 +144,31 @@ function Get-Requirements {
         Url = "" }
 
     $vs = $null
-    $vswhere = Join-Path ${env:ProgramFiles(x86)} "Microsoft Visual Studio\Installer\vswhere.exe"
-    if (Test-Path $vswhere) {
+    $vsInstaller = Join-Path ${env:ProgramFiles(x86)} "Microsoft Visual Studio\Installer"
+    $vswhere = Join-Path $vsInstaller "vswhere.exe"
+    if ((Test-Path $vswhere) -and ($pretend -notcontains "vs")) {
         $vs = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath 2>$null | Select-Object -First 1
     }
     if ($vs -and (Test-Path (Join-Path $vs "VC\Auxiliary\Build\vcvars64.bat"))) {
         $t.VcVars = Join-Path $vs "VC\Auxiliary\Build\vcvars64.bat"
         $list += [pscustomobject]@{ Name = "Visual Studio with C++"; State = "ok"; Detail = $vs; Url = "" }
     } else {
+        $vs = $null
         $list += [pscustomobject]@{ Name = "Visual Studio with C++"; State = "bad"
-            Detail = "Install Visual Studio 2022 (Community is free) with 'Desktop development with C++'."
-            Url = "https://visualstudio.microsoft.com/downloads/" }
+            Detail = "Visual Studio 2022 Build Tools (free) with the C++ tools, clang-cl and CMake."
+            Url = "https://visualstudio.microsoft.com/downloads/#build-tools-for-visual-studio-2022" }
+        if ($winget) {
+            $fixes += New-WingetFix "Visual Studio 2022 Build Tools (C++, clang-cl, CMake)" "Microsoft.VisualStudio.2022.BuildTools" `
+                "--wait --passive --norestart --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended --add Microsoft.VisualStudio.Component.VC.Llvm.Clang --add Microsoft.VisualStudio.Component.VC.CMake.Project"
+        }
     }
+    $vsAdd = @()
 
     $clang = $null
-    foreach ($c in @("$env:ProgramFiles\LLVM\bin\clang-cl.exe", $(if ($vs) { Join-Path $vs "VC\Tools\Llvm\x64\bin\clang-cl.exe" }))) {
-        if ($c -and (Test-Path $c)) { $clang = $c; break }
+    if ($pretend -notcontains "clang") {
+        foreach ($c in @("$env:ProgramFiles\LLVM\bin\clang-cl.exe", $(if ($vs) { Join-Path $vs "VC\Tools\Llvm\x64\bin\clang-cl.exe" }))) {
+            if ($c -and (Test-Path $c)) { $clang = $c; break }
+        }
     }
     if ($clang) {
         $t.ClangDir = Split-Path $clang
@@ -138,41 +177,62 @@ function Get-Requirements {
         $list += [pscustomobject]@{ Name = "Clang (clang-cl)"; State = "bad"
             Detail = "Add 'C++ Clang tools for Windows' in the Visual Studio Installer, or install LLVM."
             Url = "https://learn.microsoft.com/cpp/build/clang-support-msbuild" }
+        if ($vs) { $vsAdd += "Microsoft.VisualStudio.Component.VC.Llvm.Clang" }
     }
 
     $cmake = $null
-    if ($vs) {
-        $c = Join-Path $vs "Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe"
-        if (Test-Path $c) { $cmake = $c }
+    if ($pretend -notcontains "cmake") {
+        if ($vs) {
+            $c = Join-Path $vs "Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe"
+            if (Test-Path $c) { $cmake = $c }
+        }
+        if (-not $cmake) { $g = Get-Command cmake.exe -ErrorAction SilentlyContinue; if ($g) { $cmake = $g.Source } }
     }
-    if (-not $cmake) { $g = Get-Command cmake.exe -ErrorAction SilentlyContinue; if ($g) { $cmake = $g.Source } }
     $list += [pscustomobject]@{ Name = "CMake and Ninja"
         State = $(if ($cmake) { "ok" } else { "bad" })
         Detail = $(if ($cmake -and $vs -and $cmake.StartsWith($vs)) { "Included with Visual Studio" } elseif ($cmake) { $cmake } else { "Add 'C++ CMake tools for Windows' in the Visual Studio Installer." })
         Url = $(if ($cmake) { "" } else { "https://learn.microsoft.com/cpp/build/cmake-projects-in-visual-studio" }) }
+    if (-not $cmake -and $vs) { $vsAdd += "Microsoft.VisualStudio.Component.VC.CMake.Project" }
 
-    $git = Get-Command git.exe -ErrorAction SilentlyContinue
-    $bash = $null
-    if ($git) {
-        $gd = Split-Path $git.Source
+    if ($vsAdd.Count -and (Test-Path (Join-Path $vsInstaller "setup.exe"))) {
+        $a = "modify --installPath `"$vs`" --passive --norestart"
+        foreach ($c in $vsAdd) { $a += " --add $c" }
+        $fixes += [pscustomobject]@{ Name = "Missing Visual Studio components (clang-cl / CMake)"
+            Exe = (Join-Path $vsInstaller "setup.exe"); Args = $a; Elevate = $true }
+    }
+
+    $gitExe = $null; $bash = $null
+    if ($pretend -notcontains "git") {
+        $g = Get-Command git.exe -ErrorAction SilentlyContinue
+        if ($g) { $gitExe = $g.Source } elseif (Test-Path "$env:ProgramFiles\Git\cmd\git.exe") { $gitExe = "$env:ProgramFiles\Git\cmd\git.exe" }
+    }
+    if ($gitExe) {
+        $gd = Split-Path $gitExe
         foreach ($c in @((Join-Path $gd "..\bin\bash.exe"), (Join-Path $gd "..\..\bin\bash.exe"), "$env:ProgramFiles\Git\bin\bash.exe")) {
             if (Test-Path $c) { $bash = (Resolve-Path $c).Path; break }
         }
     }
-    if ($git -and $bash) {
-        $t.Git = $git.Source; $t.Bash = $bash
-        $list += [pscustomobject]@{ Name = "Git for Windows (Git Bash)"; State = "ok"; Detail = $git.Source; Url = "" }
+    if ($gitExe -and $bash) {
+        $t.Git = $gitExe; $t.Bash = $bash
+        $list += [pscustomobject]@{ Name = "Git for Windows (Git Bash)"; State = "ok"; Detail = $gitExe; Url = "" }
     } else {
         $list += [pscustomobject]@{ Name = "Git for Windows (Git Bash)"; State = "bad"
             Detail = "Install Git for Windows; it includes Git Bash."; Url = "https://git-scm.com/download/win" }
+        if ($winget) { $fixes += New-WingetFix "Git for Windows" "Git.Git" "" }
     }
 
     $py = $null; $pyVer = ""
-    foreach ($cand in (Get-Command python.exe -All -ErrorAction SilentlyContinue)) {
-        try {
-            $v = & $cand.Source -c "import sys; print('%d.%d.%d' % sys.version_info[:3])" 2>$null
-            if ($LASTEXITCODE -eq 0 -and "$v" -match '^3\.') { $py = $cand.Source; $pyVer = "$v".Trim(); break }
-        } catch { }
+    if ($pretend -notcontains "python") {
+        $cands = @(Get-Command python.exe -All -ErrorAction SilentlyContinue | ForEach-Object { $_.Source })
+        $cands += @(Get-ChildItem "$env:LOCALAPPDATA\Programs\Python\Python3*\python.exe", "$env:ProgramFiles\Python3*\python.exe" -ErrorAction SilentlyContinue |
+            Sort-Object FullName -Descending | ForEach-Object { $_.FullName })
+        foreach ($cand in $cands) {
+            if ($cand -like "*\WindowsApps\*") { continue }
+            try {
+                $v = & $cand -c "import sys; print('%d.%d.%d' % sys.version_info[:3])" 2>$null
+                if ($LASTEXITCODE -eq 0 -and "$v" -match '^3\.') { $py = $cand; $pyVer = "$v".Trim(); break }
+            } catch { }
+        }
     }
     if ($py) {
         $t.Python = $py
@@ -180,6 +240,7 @@ function Get-Requirements {
     } else {
         $list += [pscustomobject]@{ Name = "Python 3"; State = "bad"
             Detail = "Install Python 3 and tick 'Add python.exe to PATH'."; Url = "https://www.python.org/downloads/windows/" }
+        if ($winget) { $fixes += New-WingetFix "Python 3.12" "Python.Python.3.12" "/quiet InstallAllUsers=0 PrependPath=1 Include_test=0" }
     }
 
     $need = 3GB
@@ -194,6 +255,7 @@ function Get-Requirements {
             Detail = "The path has spaces ($root). If the build fails, move the folder to a path without spaces."; Url = "" }
     }
     $script:tools = $t
+    $script:fixes = $fixes
     $list
 }
 
@@ -466,6 +528,7 @@ function Get-Requirements {
                 </Grid.RowDefinitions>
                 <DockPanel>
                   <Button x:Name="RecheckBtn" DockPanel.Dock="Right" Style="{StaticResource Btn}" Padding="14,5" FontSize="13" Content="Check again"/>
+                  <Button x:Name="FixBtn" DockPanel.Dock="Right" Style="{StaticResource Primary}" Padding="16,5" FontSize="13" Margin="0,0,10,0" Content="Install missing tools" Visibility="Collapsed"/>
                   <TextBlock Style="{StaticResource CardTitle}" Text="What you need" VerticalAlignment="Center"/>
                 </DockPanel>
                 <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Margin="0,10,0,0">
@@ -748,9 +811,80 @@ function Update-Requirements {
     $bad = @($reqs | Where-Object State -eq "bad").Count
     $script:reqOk = ($bad -eq 0)
     $ui.NextBtn.IsEnabled = $script:reqOk
-    $ui.FooterText.Text = $(if ($bad) { "Install what is missing, then press Check again." } else { "Everything needed is here." })
+    $canFix = $bad -and @($script:fixes).Count -gt 0
+    $ui.FixBtn.Visibility = $(if ($canFix) { "Visible" } else { "Collapsed" })
+    $ui.FooterText.Text = $(if ($canFix) { "Press Install missing tools, or install them yourself and press Check again." }
+        elseif ($bad) { "Install what is missing, then press Check again." } else { "Everything needed is here." })
     $win.Cursor = $null
 }
+
+# Installs the missing tools one after another in the background (winget, Visual Studio Installer).
+$script:toolSync = $null
+function Start-ToolInstall {
+    $fixes = @($script:fixes)
+    if (-not $fixes.Count) { return }
+    $names = ($fixes | ForEach-Object { "    " + $_.Name }) -join "`n"
+    if (-not $ToolsDryRun) {
+        $msg = "The installer will download and install:`n`n$names`n`nfrom their official sources (winget and the Visual Studio Installer). By continuing you accept their license terms. Windows will ask for permission; Visual Studio can take 10 to 30 minutes.`n`nContinue?"
+        $r = [Windows.MessageBox]::Show($win, $msg, "Install missing tools", "YesNo", "Question")
+        if ($r -ne "Yes") { return }
+    }
+    New-Item -ItemType Directory -Force (Join-Path $root "work") | Out-Null
+    $log = Join-Path $root "work\tools_install.log"
+    $script:toolSync = [hashtable]::Synchronized(@{ Index = 0; Count = $fixes.Count; Name = ""; Done = $false; Failed = @() })
+    foreach ($b in $ui.FixBtn, $ui.RecheckBtn, $ui.NextBtn) { $b.IsEnabled = $false }
+    $win.Cursor = [Windows.Input.Cursors]::AppStarting
+    $ps = [PowerShell]::Create()
+    [void]$ps.AddScript({
+        param($fixes, $sync, $dry, $log)
+        foreach ($f in $fixes) {
+            $sync.Index++; $sync.Name = $f.Name
+            Add-Content -LiteralPath $log "$(Get-Date -Format s)  $($f.Exe) $($f.Args)"
+            if ($dry) { Start-Sleep -Milliseconds 1500; continue }
+            try {
+                $sp = @{ FilePath = $f.Exe; ArgumentList = $f.Args; Wait = $true; PassThru = $true; WindowStyle = "Hidden" }
+                if ($f.Elevate) { $sp.Verb = "RunAs" }
+                $p = Start-Process @sp
+                $code = $p.ExitCode
+                Add-Content -LiteralPath $log "  exit code $code"
+                # 3010: done, restart needed. 0x8A15002B / 0x8A150061: winget says it is already there.
+                if ($code -ne 0 -and $code -ne 3010 -and $code -ne -1978335189 -and $code -ne -1978335135) { $sync.Failed += "$($f.Name) (exit code $code)" }
+            } catch {
+                Add-Content -LiteralPath $log "  failed: $($_.Exception.Message)"
+                $sync.Failed += "$($f.Name): $($_.Exception.Message)"
+            }
+        }
+        $sync.Done = $true
+    }).AddArgument($fixes).AddArgument($script:toolSync).AddArgument([bool]$ToolsDryRun).AddArgument($log)
+    $script:toolPs = $ps
+    $script:toolHandle = $ps.BeginInvoke()
+    $script:toolTimer.Start()
+}
+
+$script:toolTimer = New-Object Windows.Threading.DispatcherTimer
+$script:toolTimer.Interval = [TimeSpan]::FromMilliseconds(300)
+$script:toolTimer.Add_Tick({
+    $s = $script:toolSync
+    if (-not $s) { return }
+    if (-not $s.Done) {
+        if ($s.Index -gt 0) { $ui.FooterText.Text = "Installing $($s.Name) ($($s.Index) of $($s.Count))... Windows may ask for permission." }
+        return
+    }
+    $script:toolTimer.Stop()
+    try { $script:toolPs.EndInvoke($script:toolHandle); $script:toolPs.Dispose() } catch { }
+    $win.Cursor = $null
+    $ui.FixBtn.IsEnabled = $true; $ui.RecheckBtn.IsEnabled = $true
+    Update-PathFromRegistry
+    Update-Requirements
+    Save-Snap "tools_done"
+    if (@($s.Failed).Count) {
+        $msg = "These could not be installed:`n`n" + (($s.Failed | ForEach-Object { "    " + $_ }) -join "`n") + "`n`nUse the Get it links to install them yourself, then press Check again. Details are in work\tools_install.log."
+        [void][Windows.MessageBox]::Show($win, $msg, "Install missing tools", "OK", "Warning")
+    } elseif (-not $script:reqOk) {
+        $ui.FooterText.Text = "Some tools need a restart of Windows or of this installer to be found. Press Check again."
+    }
+    $script:toolSync = $null
+})
 
 # ---- Page 2: package, DLC, folder ----------------------------------------------------------
 
@@ -1037,6 +1171,10 @@ $worker = {
         $xr = Join-Path $root "XenonRecomp"
         $patch = Join-Path $root "tools\recomp_patches\xenonrecomp.patch"
         $did = $false
+        if (-not (Test-Path (Join-Path $xr ".git")) -and (Test-Path (Join-Path $xr "TRIALS_BUNDLED.txt"))) {
+            Write-Log "Using the recompiler included in this release (already patched)."
+            End-Step 0 $true
+        } else {
         if (-not (Test-Path (Join-Path $xr ".git"))) {
             if (Test-Path $xr) { throw "The XenonRecomp folder exists but is not a git checkout. Delete or rename it and try again." }
             Invoke-Cmd "$git clone `"$($cfg.XenonRecompUrl)`" XenonRecomp" $root | Out-Null
@@ -1055,6 +1193,7 @@ $worker = {
             $did = $true
         } else { Write-Log "Patch already applied." }
         End-Step 0 (-not $did)
+        }
 
         # 2. FFmpeg (LGPL shared build) where CMakeLists.txt expects it.
         Begin-Step 1 "Getting FFmpeg"
@@ -1329,7 +1468,8 @@ $ui.NextBtn.Add_Click({
     }
 })
 $ui.BackBtn.Add_Click({ if (-not $script:running) { Show-Page ([Math]::Max(0, [Math]::Min($script:page, 2) - 1)) } })
-$ui.RecheckBtn.Add_Click({ Update-Requirements })
+$ui.RecheckBtn.Add_Click({ Update-PathFromRegistry; Update-Requirements })
+$ui.FixBtn.Add_Click({ Start-ToolInstall })
 $ui.DetailsBtn.Add_Click({
     if ($ui.LogCard.Visibility -eq "Visible") {
         $ui.LogCard.Visibility = "Collapsed"; $ui.StepsCard.Visibility = "Visible"; $ui.DetailsBtn.Content = "Show details"

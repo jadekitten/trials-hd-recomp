@@ -32,10 +32,18 @@ not share `Trials.exe`, the `ppc/` folder or the game files.
 
 ## The easy way: the installer
 
-Install what is listed above (except FFmpeg, which the installer downloads),
-then double-click **`Install.bat`** in this folder. The installer window:
+Download `TrialsHD-Installer-<version>.zip` from the project's
+[Releases](https://github.com/jadekitten/trials-hd-recomp/releases) page,
+unzip it to a short path without spaces and double-click **`Install.bat`**.
+The zip already has XenonRecomp (patched) and FFmpeg. From a git checkout
+`Install.bat` works too; it then downloads those two itself. The installer
+window:
 
-1. checks that the tools are there, with links to what is missing;
+1. checks that the tools are there; **Install missing tools** installs
+   Visual Studio Build Tools (with clang-cl and CMake), Git for Windows and
+   Python through winget, or adds missing components to an existing Visual
+   Studio (Windows asks for permission), and each item also links to its
+   download;
 2. finds your Trials HD package and DLC next to this folder (or lets you
    browse to them) and asks where to install;
 3. gets XenonRecomp and FFmpeg, unpacks and translates the game, compiles it

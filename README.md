@@ -7,8 +7,11 @@ a Windows runtime written for it (`runtime/`): Direct3D 12 rendering with
 shaders translated from Xenos microcode, WASAPI audio, XInput and keyboard
 input.
 
-**To build and play it from your own copy of the game, run `Install.bat`
-(a guided installer) or follow [SETUP.md](SETUP.md).**
+**To build and play it from your own copy of the game, download
+`TrialsHD-Installer-<version>.zip` from
+[Releases](https://github.com/jadekitten/trials-hd-recomp/releases), unzip it
+and run `Install.bat`** (a guided installer that can also install the build
+tools), or follow [SETUP.md](SETUP.md).
 
 > **Legal notice.** This is a fan project. It is not affiliated with or
 > endorsed by RedLynx, Ubisoft or Microsoft. Trials HD and its trademarks

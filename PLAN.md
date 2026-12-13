@@ -928,6 +928,21 @@ exact FFmpeg download commands and the right path of `Music.xwb`.
    all steps; a failed download shows the error page and exits with 1. Not
    tested: a real download inside the installer, Cancel, and the shortcuts on
    the real desktop and Start menu (tested in a scratch folder).
+6. **Release zip (2026-12-12).** `tools/make_release.ps1` builds
+   `dist/TrialsHD-Installer-<version>.zip` (one `TrialsHD-Installer` folder):
+   the project at HEAD (`git archive`), XenonRecomp at ddd128b with its
+   submodules and the patch applied (marked by `TRIALS_BUNDLED.txt`, so the
+   installer skips the clone), the FFmpeg LGPL shared build, a
+   THIRD-PARTY-NOTICES.txt and READ-ME-FIRST.txt. No game files or generated
+   code. The build tools cannot be bundled (Visual Studio's license forbids
+   redistribution), so the installer's first page has **Install missing
+   tools**: winget installs `Microsoft.VisualStudio.2022.BuildTools` (VCTools
+   workload with recommended components, clang and CMake), `Git.Git` and
+   `Python.Python.3.12`; an existing Visual Studio without clang-cl or CMake
+   gets them through the Visual Studio Installer (`setup.exe modify`). PATH is
+   re-read from the registry afterwards. Tested with `-PretendMissing` and
+   `-ToolsDryRun` (the commands are logged, not run) for both paths; the real
+   tool installs were not run on this PC, which has all the tools.
 
 ## Risks
 
