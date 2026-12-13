@@ -906,6 +906,29 @@ identical `ppc/`, clean build, 181/181 tests, FFmpeg n8.1.4 decoding XMA, ride
 finished at frame 1173 (on the profile's third launch). SETUP.md now gives the
 exact FFmpeg download commands and the right path of `Music.xwb`.
 
+5. **Installer (2026-12-12).** `Install.bat` opens `tools/installer/Installer.ps1`,
+   a WPF window (Windows PowerShell 5.1, nothing extra to install) in four
+   pages: requirements (64-bit Windows, AVX2, Visual Studio C++, clang-cl,
+   CMake/Ninja, Git Bash, Python 3, disk space; each missing one links to its
+   download), the game (finds the package and DLC next to the project folder
+   by reading STFS headers, or browse; install folder; desktop/Start menu
+   shortcuts; fullscreen), install (seven steps with a progress bar, ninja
+   [n/N] and download progress, elapsed time, the log behind Show details,
+   Cancel / Try again), and done (Play, Open folder, controls). The work runs
+   in a background runspace; each step is skipped when its result is there,
+   so re-running after an update or failure continues. It copies Trials.exe,
+   its DLLs, the game files and the DLC (in the `dlc\<name>\5841095A\00000002`
+   layout) to the install folder; the log is `work\install.log`.
+   `-Auto -Package -Dest [-ExitWhenDone]` runs it unattended (testing also
+   has -SnapDir, -ShortcutDir, -XenonRecompUrl, -FfmpegUrl).
+   Tested in a new folder (XenonRecomp pre-cloned from the local copy, FFmpeg
+   from the local zip through the installer's own download code, no network):
+   every step ran, about 2 minutes on this PC (i9-12900K); the installed game
+   boots headless, reads both DLC packs and its settings; a second run skips
+   all steps; a failed download shows the error page and exits with 1. Not
+   tested: a real download inside the installer, Cancel, and the shortcuts on
+   the real desktop and Start menu (tested in a scratch folder).
+
 ## Risks
 
 | Risk | Impact | Mitigation |

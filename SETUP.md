@@ -30,6 +30,25 @@ not share `Trials.exe`, the `ppc/` folder or the game files.
   unzip -q ffmpeg-n8.1-latest-win64-lgpl-shared-8.1.zip && cd ../..
   ```
 
+## The easy way: the installer
+
+Install what is listed above (except FFmpeg, which the installer downloads),
+then double-click **`Install.bat`** in this folder. The installer window:
+
+1. checks that the tools are there, with links to what is missing;
+2. finds your Trials HD package and DLC next to this folder (or lets you
+   browse to them) and asks where to install;
+3. gets XenonRecomp and FFmpeg, unpacks and translates the game, compiles it
+   (15 to 30 minutes), and copies the game, its DLC and shortcuts to the
+   install folder;
+4. offers to start the game.
+
+Run it again after updating this folder: steps whose results are already
+there are skipped. Its log is `work\install.log`. For scripted installs:
+`Install.bat -Auto -Package "<package file>" -Dest "<folder>"`.
+
+The steps below do the same by hand.
+
 ## 1. Get the recompiler
 
 From this folder, in Git Bash:

@@ -8,6 +8,7 @@
 !/SETUP.md
 !/PLAN.md
 !/LICENSE
+!/Install.bat
 !/config/
 /config/*
 !/config/Trials.toml.in

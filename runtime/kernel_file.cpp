@@ -522,7 +522,9 @@ GUEST_EXPORT(NtQueryVolumeInformationFile)
 GUEST_EXPORT(NtQueryDirectoryFile)
 {
     uint32_t event = ARG(1), ioStatus = ARG(4), info = ARG(5), length = ARG(6);
-    uint32_t mask = ARG(8), restart = ARG(9);
+    // Xbox 360 signature has no FileInformationClass: (handle, event, apc, apcContext,
+    // ioStatus, info, length, fileName, restartScan).
+    uint32_t mask = ARG(7), restart = ARG(8);
     auto f = GetFile(ARG(0));
     if (!f || !f->isDirectory) RETURN(STATUS_INVALID_HANDLE);
 
