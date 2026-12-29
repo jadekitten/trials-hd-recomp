@@ -1,0 +1,18 @@
+{
+  "$schema": "https://recomp.fyi/schema/v1.json",
+  "game": "Trials HD",
+  "system": "Xbox 360",
+  "type": "recomp",
+  "original": { "serial": "5841095A" },
+  "project": "Trials HD for Windows",
+  "status": "released",
+  "targets": ["Windows"],
+  "toolchain": "XenonRecomp",
+  "approach": "Static recompilation to C++, with a custom Direct3D 12, WASAPI and XInput runtime",
+  "maintainers": [{ "name": "jadekitten", "link": "https://github.com/jadekitten" }],
+  "help": [
+    "Play-testing the remaining base tracks and the tournaments",
+    "Testing the track editor and saving custom tracks"
+  ],
+  "notes": "Runs at 60 fps. Menus, the tracks and skill games tried so far, sound, music, achievements and saves work, and so do the Big Pack and Big Thrills DLC. The installer builds the game on your PC from your own Xbox Live Arcade package; no game files are included. Some base tracks, the tournaments and the track editor are untested. Leaderboards and other online features are offline. Needs a CPU with AVX2 and a Direct3D 12 GPU."
+}

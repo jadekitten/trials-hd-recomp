@@ -2,6 +2,7 @@
 # build output, work files, userdata and XenonRecomp/thirdparty checkouts stay local.
 /*
 !/.gitignore
+!/.recomp.json
 !/CMakeLists.txt
 !/regen.sh
 !/README.md
