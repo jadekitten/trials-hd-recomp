@@ -20,6 +20,12 @@ tools), or follow [SETUP.md](SETUP.md).
 > translates it on your machine. Do not share the generated code (`ppc/`), the
 > `Trials.exe` you build or the game files. The project's own source is under
 > the [MIT license](LICENSE).
+>
+> The MIT license covers the files in this repository only. It does not cover
+> Trials HD, its code or data, or anything generated from them (such as the
+> `ppc/` folder and the `Trials.exe` built from your copy of the game), which
+> remain the property of their owners. XenonRecomp and FFmpeg are under their
+> own licenses.
 
 ## Status
 
